@@ -233,17 +233,27 @@ class Registro:
             return False
         return e.get('respuestas_negativas', 0) < MAX_RESPUESTAS_NEGATIVAS
 
-    def anotar_descarga(self, notif, via, ficheros):
-        self.datos['envios'][notif['identificador']] = {
-            **construir_meta(notif), 'via': via, 'estado': 'descargado',
+    def anotar_descarga(self, notif, via, ficheros, meta=None):
+        datos_meta = dict(meta) if meta is not None else construir_meta(notif, via=via)
+        estado_dehu = datos_meta.pop('estado', None)
+        entrada = {
+            **datos_meta, 'via': via, 'estado': 'descargado',
             'descargado_en': _ahora(),
             'ficheros': [{'nombre': os.path.basename(r), 'bytes': os.path.getsize(r),
                           'sha256': _sha256(r)} for r in ficheros],
         }
+        if estado_dehu:
+            entrada['estado_dehu'] = estado_dehu
+        self.datos['envios'][notif['identificador']] = entrada
         self.guardar()
 
     def anotar_negativa(self, notif, via, codigo, descripcion):
-        e = self.datos['envios'].setdefault(notif['identificador'], {**construir_meta(notif), 'via': via})
+        datos_meta = construir_meta(notif)
+        estado_dehu = datos_meta.pop('estado', None)
+        base = {**datos_meta, 'via': via}
+        if estado_dehu:
+            base['estado_dehu'] = estado_dehu
+        e = self.datos['envios'].setdefault(notif['identificador'], base)
         e['estado'] = 'sin_documento'
         e['respuestas_negativas'] = e.get('respuestas_negativas', 0) + 1
         e['ultima_respuesta'] = f'{codigo} - {descripcion}'
@@ -308,11 +318,13 @@ def _bajar_uno(client, notif, via, reg: Registro, log) -> str:
     if result.get('codigo') == '200' and result.get('documento_bytes'):
         carpeta = os.path.join(reg.tmp, ''.join(c if c.isalnum() else '_' for c in ident))
         os.makedirs(carpeta, exist_ok=True)
-        rutas = guardar_documento(result, notif, concepto, carpeta, log)
+        meta = construir_meta(notif, result=result, via=via)
+        meta['concepto'] = concepto
+        rutas = guardar_documento(result, notif, concepto, carpeta, log, via=via, meta=meta)
         finales = _a_por_subir(reg, rutas, ident)
         for ruta in finales:    # un documento suelto envuelto en ZIP aún no lleva meta
-            anadir_meta_a_zip(ruta, {**construir_meta(notif), 'concepto': concepto}, lambda _m: None)
-        reg.anotar_descarga(notif, via, finales)
+            anadir_meta_a_zip(ruta, meta, lambda _m: None)
+        reg.anotar_descarga(notif, via, finales, meta=meta)
         shutil.rmtree(carpeta, ignore_errors=True)
         return 'ok'
 
