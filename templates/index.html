@@ -593,6 +593,37 @@
             return tipo || '';
         }
 
+        // ── Selección filtrada por categoría (compartida por Pendientes y Realizadas) ──
+        function getEligibleCheckboxes(cbClass, catClass) {
+            const checkedCats = Array.from(document.querySelectorAll('.' + catClass + ':checked')).map(c => c.value);
+            const wantRedEs = checkedCats.includes('redes');
+            const wantOtros = checkedCats.includes('otros');
+            const allCbs = Array.from(document.querySelectorAll('.' + cbClass));
+            const redesCbs = wantRedEs ? allCbs.filter(cb => cb.closest('tr')?.dataset.redes === '1') : [];
+            const otrosCbs = wantOtros ? allCbs.filter(cb => cb.closest('tr')?.dataset.redes !== '1') : [];
+            return [...redesCbs, ...otrosCbs];
+        }
+
+        function selectEligibleCheckboxes(cbClass, catClass) {
+            document.querySelectorAll('.' + cbClass).forEach(cb => { cb.checked = false; });
+            const eligible = getEligibleCheckboxes(cbClass, catClass);
+            let count = 0;
+            for (const cb of eligible) {
+                if (count >= MAX_DOWNLOAD) break;
+                cb.checked = true;
+                count++;
+            }
+        }
+
+        function syncSelectAllCheckbox(selectAllId, cbClass, catClass) {
+            const selectAll = document.getElementById(selectAllId);
+            const eligible = getEligibleCheckboxes(cbClass, catClass);
+            const targetCount = Math.min(eligible.length, MAX_DOWNLOAD);
+            const eligibleChecked = eligible.filter(cb => cb.checked).length;
+            selectAll.checked = targetCount > 0 && eligibleChecked === targetCount;
+            selectAll.indeterminate = eligibleChecked > 0 && eligibleChecked < targetCount;
+        }
+
         // ══════════════════════════════════════════════════════
         // PENDIENTES
         // ══════════════════════════════════════════════════════
@@ -646,6 +677,7 @@
 
             if (!filtered.length) {
                 body.innerHTML = '<tr><td colspan="7" class="empty-msg"><div class="empty-icon">📭</div>No hay notificaciones</td></tr>';
+                updateCountPend();
                 return;
             }
 
@@ -670,30 +702,7 @@
         }
 
         function applyCatSelPend() {
-            const checked = Array.from(document.querySelectorAll('.cb-cat-pend:checked')).map(c => c.value);
-            const wantRedEs = checked.includes('redes');
-            const wantOtros = checked.includes('otros');
-            // Uncheck all first
-            document.querySelectorAll('.cb-pend').forEach(cb => cb.checked = false);
-            // Collect candidates: Red.es first (priority), then Otros
-            const allCbs = Array.from(document.querySelectorAll('.cb-pend'));
-            const redesCbs = allCbs.filter(cb => cb.closest('tr')?.dataset.redes === '1');
-            const otrosCbs = allCbs.filter(cb => cb.closest('tr')?.dataset.redes !== '1');
-            let count = 0;
-            if (wantRedEs) {
-                for (const cb of redesCbs) {
-                    if (count >= MAX_DOWNLOAD) break;
-                    cb.checked = true;
-                    count++;
-                }
-            }
-            if (wantOtros) {
-                for (const cb of otrosCbs) {
-                    if (count >= MAX_DOWNLOAD) break;
-                    cb.checked = true;
-                    count++;
-                }
-            }
+            selectEligibleCheckboxes('cb-pend', 'cb-cat-pend');
             updateCountPend();
         }
 
@@ -702,6 +711,7 @@
             const n = document.querySelectorAll('.cb-pend:checked').length;
             document.getElementById('selectedCountPend').textContent = n;
             document.getElementById('btnDescargarPend').disabled = n === 0;
+            syncSelectAllCheckbox('selectAllPend', 'cb-pend', 'cb-cat-pend');
             // Limit warning
             const warn = document.getElementById('limitWarningPend');
             if (n >= MAX_DOWNLOAD && total > MAX_DOWNLOAD) {
@@ -716,17 +726,10 @@
         document.getElementById('searchPend').addEventListener('input', renderPendientes);
         document.getElementById('filterTipoPend').addEventListener('change', renderPendientes);
         document.getElementById('selectAllPend').addEventListener('change', function() {
-            const allCbs = Array.from(document.querySelectorAll('.cb-pend'));
             if (this.checked) {
-                // Uncheck all first, then check up to MAX with Red.es priority
-                allCbs.forEach(cb => cb.checked = false);
-                const redesCbs = allCbs.filter(cb => cb.closest('tr')?.dataset.redes === '1');
-                const otrosCbs = allCbs.filter(cb => cb.closest('tr')?.dataset.redes !== '1');
-                let count = 0;
-                for (const cb of redesCbs) { if (count >= MAX_DOWNLOAD) break; cb.checked = true; count++; }
-                for (const cb of otrosCbs) { if (count >= MAX_DOWNLOAD) break; cb.checked = true; count++; }
+                selectEligibleCheckboxes('cb-pend', 'cb-cat-pend');
             } else {
-                allCbs.forEach(cb => cb.checked = false);
+                document.querySelectorAll('.cb-pend').forEach(cb => { cb.checked = false; });
             }
             updateCountPend();
         });
@@ -799,6 +802,7 @@
 
             if (!filtered.length) {
                 body.innerHTML = '<tr><td colspan="7" class="empty-msg"><div class="empty-icon">📭</div>No hay notificaciones</td></tr>';
+                updateCountReal();
                 return;
             }
 
@@ -823,30 +827,7 @@
         }
 
         function applyCatSelReal() {
-            const checked = Array.from(document.querySelectorAll('.cb-cat-real:checked')).map(c => c.value);
-            const wantRedEs = checked.includes('redes');
-            const wantOtros = checked.includes('otros');
-            // Uncheck all first
-            document.querySelectorAll('.cb-real').forEach(cb => cb.checked = false);
-            // Collect candidates: Red.es first (priority), then Otros
-            const allCbs = Array.from(document.querySelectorAll('.cb-real'));
-            const redesCbs = allCbs.filter(cb => cb.closest('tr')?.dataset.redes === '1');
-            const otrosCbs = allCbs.filter(cb => cb.closest('tr')?.dataset.redes !== '1');
-            let count = 0;
-            if (wantRedEs) {
-                for (const cb of redesCbs) {
-                    if (count >= MAX_DOWNLOAD) break;
-                    cb.checked = true;
-                    count++;
-                }
-            }
-            if (wantOtros) {
-                for (const cb of otrosCbs) {
-                    if (count >= MAX_DOWNLOAD) break;
-                    cb.checked = true;
-                    count++;
-                }
-            }
+            selectEligibleCheckboxes('cb-real', 'cb-cat-real');
             updateCountReal();
         }
 
@@ -855,6 +836,7 @@
             const n = document.querySelectorAll('.cb-real:checked').length;
             document.getElementById('selectedCountReal').textContent = n;
             document.getElementById('btnDescargarReal').disabled = n === 0;
+            syncSelectAllCheckbox('selectAllReal', 'cb-real', 'cb-cat-real');
             // Limit warning
             const warn = document.getElementById('limitWarningReal');
             if (n >= MAX_DOWNLOAD && total > MAX_DOWNLOAD) {
@@ -869,16 +851,10 @@
         document.getElementById('searchReal').addEventListener('input', renderRealizadas);
         document.getElementById('filterTipoReal').addEventListener('change', renderRealizadas);
         document.getElementById('selectAllReal').addEventListener('change', function() {
-            const allCbs = Array.from(document.querySelectorAll('.cb-real'));
             if (this.checked) {
-                allCbs.forEach(cb => cb.checked = false);
-                const redesCbs = allCbs.filter(cb => cb.closest('tr')?.dataset.redes === '1');
-                const otrosCbs = allCbs.filter(cb => cb.closest('tr')?.dataset.redes !== '1');
-                let count = 0;
-                for (const cb of redesCbs) { if (count >= MAX_DOWNLOAD) break; cb.checked = true; count++; }
-                for (const cb of otrosCbs) { if (count >= MAX_DOWNLOAD) break; cb.checked = true; count++; }
+                selectEligibleCheckboxes('cb-real', 'cb-cat-real');
             } else {
-                allCbs.forEach(cb => cb.checked = false);
+                document.querySelectorAll('.cb-real').forEach(cb => { cb.checked = false; });
             }
             updateCountReal();
         });

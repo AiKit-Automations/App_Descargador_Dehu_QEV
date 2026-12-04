@@ -355,7 +355,7 @@ def ejecutar_descarga_pendientes(notificaciones, cert_context):
                 result, concepto = aceptar_con_reintento(client, notif, _dehu_log)
 
                 if result['codigo'] == '200' and result.get('documento_bytes'):
-                    guardar_documento(result, notif, concepto, dehu_dir, _dehu_log)
+                    guardar_documento(result, notif, concepto, dehu_dir, _dehu_log, via='pendiente')
                     descargados += 1
                 else:
                     code = result.get('codigo', '?')
@@ -427,7 +427,7 @@ def ejecutar_descarga_realizadas(notificaciones, cert_context):
                 )
 
                 if result['codigo'] == '200' and result.get('documento_bytes'):
-                    guardar_documento(result, notif, concepto, dehu_dir, _dehu_log)
+                    guardar_documento(result, notif, concepto, dehu_dir, _dehu_log, via='realizada')
                     descargados += 1
                 else:
                     code = result.get('codigo', '?')

@@ -793,11 +793,16 @@ class DEHuClient:
 
         doc_name = None
         csv_resguardo = None
+        fecha_comparecencia = None
         if code == "200":
             try:
                 root = etree.fromstring(xml_part)
                 doc_name = self._xpath_text(root, ".//*[local-name()='nombre']")
                 csv_resguardo = self._xpath_text(root, ".//*[local-name()='csvResguardo']")
+                fecha_comparecencia = (
+                    self._xpath_text(root, ".//*[local-name()='fechaComparecencia']")
+                    or self._xpath_text(root, ".//*[local-name()='fechaAceptacion']")
+                )
             except Exception:
                 pass
 
@@ -805,6 +810,7 @@ class DEHuClient:
             "codigo": code,
             "descripcion": desc,
             "csv_resguardo": csv_resguardo,
+            "fecha_comparecencia": fecha_comparecencia,
             "documento_nombre": doc_name,
             "documento_bytes": file_part,
             "xml_raw": xml_part,
@@ -980,12 +986,24 @@ class DEHuClient:
         code, desc = self._check_response_code(xml_part)
 
         fecha_ultimo_estado = None
+        estado = None
+        csv_resguardo = None
+        fecha_comparecencia = None
         doc_name = None
         if code == "200":
             try:
                 root = etree.fromstring(xml_part)
                 fecha_ultimo_estado = self._xpath_text(
                     root, ".//*[local-name()='fechaUltimoEstado']"
+                )
+                estado = (
+                    self._xpath_text(root, ".//*[local-name()='descripcionEstadoActual']")
+                    or self._xpath_text(root, ".//*[local-name()='estado']")
+                )
+                csv_resguardo = self._xpath_text(root, ".//*[local-name()='csvResguardo']")
+                fecha_comparecencia = (
+                    self._xpath_text(root, ".//*[local-name()='fechaComparecencia']")
+                    or self._xpath_text(root, ".//*[local-name()='fechaAceptacion']")
                 )
                 doc_name = self._xpath_text(root, ".//*[local-name()='nombre']")
             except Exception:
@@ -994,7 +1012,10 @@ class DEHuClient:
         return {
             "codigo": code,
             "descripcion": desc,
+            "estado": estado,
             "fecha_ultimo_estado": fecha_ultimo_estado,
+            "fecha_comparecencia": fecha_comparecencia,
+            "csv_resguardo": csv_resguardo,
             "documento_nombre": doc_name,
             "documento_bytes": file_part,
             "xml_raw": xml_part,
