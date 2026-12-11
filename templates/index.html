@@ -297,6 +297,143 @@
         }
         .acceso-fila { display: flex; gap: 8px; }
         .acceso-aviso { font-size: 13px; line-height: 1.5; margin-top: 12px; min-height: 20px; color: #b91c1c; }
+
+        /* ── Selector de sección superior (DEHÚ | Firmar KC_08) ── */
+        .mode-switch {
+            display: inline-flex;
+            gap: 4px;
+            background: rgba(15, 23, 42, 0.22);
+            padding: 4px;
+            border-radius: 10px;
+            margin-left: 14px;
+        }
+        .mode-btn {
+            border: none;
+            background: transparent;
+            color: rgba(255, 255, 255, 0.85);
+            padding: 6px 14px;
+            border-radius: 7px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: inherit;
+            transition: all 0.15s;
+        }
+        .mode-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.12); }
+        .mode-btn.active { background: #fff; color: #1e40af; box-shadow: 0 1px 3px rgba(0,0,0,0.18); }
+
+        /* ── Firmador KC_08 (Panel único · 2 columnas) ── */
+        .firmador-wrap {
+            max-width: 1360px;
+            margin: 20px auto;
+            padding: 0 20px;
+        }
+        .firmador-grid {
+            display: grid;
+            grid-template-columns: 370px 1fr;
+            gap: 18px;
+            align-items: start;
+        }
+        @media (max-width: 980px) {
+            .firmador-grid { grid-template-columns: 1fr; }
+        }
+        .f-pane {
+            background: #fff;
+            border: 1px solid #e2e8f0;
+            border-radius: 13px;
+            overflow: hidden;
+            box-shadow: 0 1px 4px rgba(15,23,42,0.05);
+            display: flex;
+            flex-direction: column;
+        }
+        .f-pane-head {
+            padding: 14px 18px;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .f-pane-head h2 { font-size: 15px; font-weight: 700; color: #0f172a; }
+        .f-pane-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+        .f-cert-card {
+            background: #ecfdf5;
+            border: 1px solid #a7f3d0;
+            border-radius: 10px;
+            padding: 11px 14px;
+            font-size: 12.5px;
+        }
+        .f-cert-card strong { color: #059669; display: block; font-size: 13px; margin-bottom: 2px; }
+        .f-cert-card span { color: #475569; }
+        .f-trust {
+            font-size: 12px;
+            color: #1e40af;
+            background: #eef2ff;
+            border: 1px solid #c7d2fe;
+            border-radius: 9px;
+            padding: 9px 12px;
+        }
+        .f-textarea {
+            width: 100%;
+            min-height: 220px;
+            padding: 12px 14px;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 10px;
+            font-family: Consolas, ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 12.5px;
+            line-height: 1.6;
+            background: #f8fafc;
+            color: #0f172a;
+            resize: vertical;
+        }
+        .f-textarea:focus { outline: none; border-color: #2563eb; background: #fff; }
+        .f-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+        .f-chip {
+            padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
+            border: 1px solid #e2e8f0; background: #f8fafc; color: #475569;
+        }
+        .f-chip.ok { background: #ecfdf5; border-color: #a7f3d0; color: #059669; }
+        .f-chip.warn { background: #fffbeb; border-color: #fde68a; color: #b45309; }
+        .f-chip.err { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+        .f-outside {
+            background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 9px;
+            padding: 9px 13px; font-size: 12.5px; color: #475569; display: none;
+        }
+        .f-error {
+            background: #fef2f2; border: 1px solid #fecaca; border-radius: 9px;
+            padding: 10px 13px; font-size: 13px; color: #991b1b; display: none;
+        }
+        .f-table-wrap { max-height: 460px; overflow: auto; border: 1px solid #e2e8f0; border-radius: 10px; }
+        .f-mono { font-family: Consolas, ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+        .f-sub { font-size: 11.5px; color: #64748b; margin-top: 2px; }
+        tr.f-row-warn { background: #fffbeb; }
+        tr.f-row-err { background: #fef2f2; }
+        tr.f-row-muted td { opacity: 0.68; }
+        .f-badge {
+            display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px;
+            font-size: 11.5px; font-weight: 600; white-space: nowrap;
+        }
+        .fb-ok { background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; }
+        .fb-warn { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+        .fb-err { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+        .fb-blue { background: #eef2ff; color: #2648d4; border: 1px solid #c7d2fe; }
+        .fb-slate { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; }
+        .f-prog-wrap { display: none; height: 8px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+        .f-prog-wrap.show { display: block; }
+        .f-prog-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #2563eb, #059669); transition: width 0.25s; }
+        .f-footer {
+            padding: 14px 18px;
+            border-top: 1px solid #e2e8f0;
+            background: #f8fafc;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .btn-danger-soft { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+        .btn-danger-soft:hover:not(:disabled) { background: #fee2e2; }
     </style>
 </head>
 <body>
@@ -343,7 +480,11 @@
         <div class="header-left">
             <img src="https://cdn.prod.website-files.com/672b4b0a5cd7c3f57cb07f90/672cfc00f2a24cab5b4f7cef_logo-white.svg" alt="AiKit" class="logo">
             <div class="divider"></div>
-            <span class="title">DESCARGADOR DEHÚ</span>
+            <span class="title">QEV · RED.ES</span>
+            <div class="mode-switch" role="tablist" aria-label="Secciones">
+                <button type="button" class="mode-btn active" id="navDehu" data-vista="dehu">📥 Notificaciones DEHÚ</button>
+                <button type="button" class="mode-btn" id="navFirmador" data-vista="firmador">✍️ Firmar KC_08</button>
+            </div>
         </div>
         <div class="header-right">
             <span class="user">{{ nombre }}</span>
@@ -351,7 +492,7 @@
         </div>
     </div>
 
-    <div class="container">
+    <div class="container" id="vistaDehu">
 
         <!-- Todo lo de Red.es: un botón, sin elegir (auto.py) -->
         <div class="seccion" id="autoBox" style="margin-bottom:14px;">
@@ -483,6 +624,92 @@
                     Si no ha funcionado la descarga automática, <a href="/api/dehu/descargar-zip" style="color:#2563eb; text-decoration:underline;">haz clic aquí</a>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         SECCIÓN FIRMADOR KC_08 (Panel único · solo red.es y Cl@ve)
+         ═══════════════════════════════════════════════════════ -->
+    <div class="firmador-wrap" id="vistaFirmador" style="display:none;">
+        <div class="firmador-grid">
+            <!-- Columna izquierda: certificado + lista de acuerdos -->
+            <section class="f-pane">
+                <div class="f-pane-head">
+                    <h2>Certificado y lista de acuerdos</h2>
+                    <span class="f-badge fb-ok">En memoria</span>
+                </div>
+                <div class="f-pane-body">
+                    <div class="f-cert-card">
+                        <strong>{{ nombre or nif }}</strong>
+                        <span>{% if cif_empresa %}Empresa: {{ cif_empresa }} · {% endif %}NIF: {{ nif }}</span>
+                    </div>
+
+                    <div class="f-trust">
+                        🔒 <strong>Solo conecta con red.es y Cl@ve.</strong> Esta sección nunca envía datos a AiKit ni firma nada fuera de la lista que pegues.
+                    </div>
+
+                    <div>
+                        <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:12.5px; font-weight:600; color:#334155;">
+                            <label for="firmadorTexto">Acuerdos a firmar (pegar lista)</label>
+                            <span id="firmadorDetectados" style="color:#64748b; font-weight:500;">0 detectados</span>
+                        </div>
+                        <textarea id="firmadorTexto" class="f-textarea" placeholder="Pega aquí la lista de Teams o Excel, por ejemplo:&#10;KC/0000027011&#10;KC/0000027184 (3770218)&#10;KC/0000031469"></textarea>
+                    </div>
+
+                    <button type="button" class="btn btn-primary" id="btnFirmadorComprobar" style="width:100%;" disabled>
+                        🔍 Comprobar lista en red.es (solo lectura)
+                    </button>
+                    <p style="font-size:12px; color:#64748b; line-height:1.45;">
+                        No existe botón «firmar todo». Solo se pueden firmar los acuerdos pegados aquí que aparezcan pendientes en red.es y marques a la derecha.
+                    </p>
+                </div>
+            </section>
+
+            <!-- Columna derecha: comprobación y firma en vivo -->
+            <section class="f-pane">
+                <div class="f-pane-head">
+                    <h2 id="firmadorTitulo">Comprobación y firma en vivo</h2>
+                    <div class="f-chips" id="firmadorChips"></div>
+                </div>
+                <div class="f-pane-body">
+                    <div class="f-error" id="firmadorError"></div>
+                    <div class="f-outside" id="firmadorFuera"></div>
+                    <div class="f-prog-wrap" id="firmadorProgWrap">
+                        <div class="f-prog-bar" id="firmadorProgBar"></div>
+                    </div>
+                    <div class="f-table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th style="width:34px;"></th>
+                                    <th>Acuerdo</th>
+                                    <th>ID red.es</th>
+                                    <th>Creada</th>
+                                    <th>Estado / Resultado</th>
+                                </tr>
+                            </thead>
+                            <tbody id="firmadorBody">
+                                <tr>
+                                    <td colspan="5" class="empty-msg">
+                                        Pega a la izquierda la lista de acuerdos y pulsa <strong>«Comprobar lista en red.es»</strong>.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="f-footer">
+                    <label style="display:flex; align-items:center; gap:9px; font-size:13px; color:#1e293b; cursor:pointer;">
+                        <input type="checkbox" id="firmadorConfirmar" style="width:16px; height:16px; cursor:pointer;" disabled>
+                        <span>Confirmo firmar y enviar <strong id="firmadorSelCount">0</strong> ampliaciones KC_08 en nombre de QEV</span>
+                    </label>
+                    <div style="display:flex; gap:8px; align-items:center;">
+                        <a href="/api/firmador/csv" class="btn btn-secundario" id="btnFirmadorCsv" style="display:none; text-decoration:none;">📄 Descargar CSV</a>
+                        <button type="button" class="btn btn-danger-soft" id="btnFirmadorDetener" style="display:none;">⏹ Detener tras la actual</button>
+                        <button type="button" class="btn btn-green" id="btnFirmadorIniciar" disabled>✍️ Firmar y enviar</button>
+                    </div>
+                </div>
+            </section>
         </div>
     </div>
 
@@ -1194,6 +1421,261 @@
                 }
             }, 1500);
         }
+
+        // ══════════════════════════════════════════════════════
+        // CAMBIO DE SECCIÓN (DEHÚ | FIRMAR KC_08)
+        // ══════════════════════════════════════════════════════
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const vista = btn.dataset.vista;
+                document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b === btn));
+                document.getElementById('vistaDehu').style.display = vista === 'dehu' ? 'block' : 'none';
+                document.getElementById('vistaFirmador').style.display = vista === 'firmador' ? 'block' : 'none';
+            });
+        });
+
+        // ══════════════════════════════════════════════════════
+        // FIRMADOR KC_08 (Panel único · solo red.es y Cl@ve)
+        // ══════════════════════════════════════════════════════
+        let fItems = [];
+        let fFirmando = false;
+        let fPoll = null;
+        let fModoEjecucion = false;
+
+        function fEsc(s) {
+            return String(s == null ? '' : s)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function fExtraerCodigos(texto) {
+            const m = (texto || '').match(/\bKC\/\d{10}\b/gi) || [];
+            return [...new Set(m.map(x => x.toUpperCase()))];
+        }
+
+        const fTextoEl = document.getElementById('firmadorTexto');
+        const fBtnComprobar = document.getElementById('btnFirmadorComprobar');
+        const fConfirmEl = document.getElementById('firmadorConfirmar');
+        const fBtnIniciar = document.getElementById('btnFirmadorIniciar');
+        const fBtnDetener = document.getElementById('btnFirmadorDetener');
+        const fBtnCsv = document.getElementById('btnFirmadorCsv');
+
+        function fActualizarDetectados() {
+            const n = fExtraerCodigos(fTextoEl.value).length;
+            document.getElementById('firmadorDetectados').textContent = `${n} detectados`;
+            fBtnComprobar.disabled = fFirmando || n === 0;
+        }
+        fTextoEl.addEventListener('input', fActualizarDetectados);
+
+        function fMostrarError(msg) {
+            const box = document.getElementById('firmadorError');
+            if (msg) { box.textContent = msg; box.style.display = 'block'; }
+            else { box.textContent = ''; box.style.display = 'none'; }
+        }
+
+        function fActualizarBotones() {
+            const sel = fItems.filter(it => it.puede_marcar && it.marcado).length;
+            document.getElementById('firmadorSelCount').textContent = sel;
+            fConfirmEl.disabled = fFirmando || fModoEjecucion || sel === 0;
+            if (sel === 0) fConfirmEl.checked = false;
+            fBtnIniciar.disabled = fFirmando || fModoEjecucion || sel === 0 || !fConfirmEl.checked;
+            fBtnComprobar.disabled = fFirmando || fExtraerCodigos(fTextoEl.value).length === 0;
+        }
+        fConfirmEl.addEventListener('change', fActualizarBotones);
+
+        function fRenderComprobacion(data) {
+            fModoEjecucion = false;
+            fItems = (data.items || []).map(it => ({ ...it }));
+            const c = data.contadores || {};
+            document.getElementById('firmadorTitulo').textContent =
+                `Comprobación en red.es (${data.comprobado_en || 'ahora'})`;
+            document.getElementById('firmadorChips').innerHTML = `
+                <span class="f-chip ok">${(c.listos || 0) + (c.antiguos || 0)} listos</span>
+                <span class="f-chip">${c.enviados || 0} enviados</span>
+                <span class="f-chip warn">${c.bloqueados || 0} bloqueados</span>
+                <span class="f-chip err">${c.no_encontrados || 0} no encontrados</span>
+            `;
+            const fueraEl = document.getElementById('firmadorFuera');
+            const fuera = data.fuera_de_lista || 0;
+            fueraEl.innerHTML = fuera > 0
+                ? `🛡️ En red.es hay otros <strong>${fuera}</strong> borradores pendientes fuera de tu lista: <strong>se ignoran por completo</strong> y no se tocarán.`
+                : '🛡️ No hay borradores pendientes fuera de tu lista en red.es.';
+            fueraEl.style.display = 'block';
+            document.getElementById('firmadorProgWrap').classList.remove('show');
+            fBtnCsv.style.display = 'none';
+            fConfirmEl.checked = false;
+
+            const body = document.getElementById('firmadorBody');
+            body.innerHTML = fItems.map((it, idx) => {
+                let rowCls = '';
+                let bCls = 'fb-slate';
+                if (it.categoria === 'listo') { bCls = 'fb-ok'; }
+                else if (it.categoria === 'listo_antiguo') { rowCls = 'f-row-warn'; bCls = 'fb-warn'; }
+                else if (it.categoria === 'bloqueado_multiple') { rowCls = 'f-row-warn'; bCls = 'fb-warn'; }
+                else if (it.categoria === 'no_encontrado') { rowCls = 'f-row-err'; bCls = 'fb-err'; }
+                else if (it.categoria === 'ya_enviado') { rowCls = 'f-row-muted'; bCls = 'fb-slate'; }
+                return `<tr class="${rowCls}">
+                    <td><input type="checkbox" class="f-chk" data-idx="${idx}" ${it.puede_marcar ? '' : 'disabled'} ${it.marcado ? 'checked' : ''}></td>
+                    <td>
+                        <div class="f-mono" style="font-weight:600;">${fEsc(it.num_acuerdo)}</div>
+                        <div class="f-sub">${fEsc(it.detalle)}</div>
+                    </td>
+                    <td class="f-mono">${fEsc(it.id_redes_texto || it.id_redes || '—')}</td>
+                    <td>${fEsc(it.fecha_creacion || '—')}</td>
+                    <td><span class="f-badge ${bCls}">${fEsc(it.estado_portal)}</span></td>
+                </tr>`;
+            }).join('');
+
+            body.querySelectorAll('.f-chk').forEach(chk => {
+                chk.addEventListener('change', () => {
+                    const i = parseInt(chk.dataset.idx, 10);
+                    fItems[i].marcado = chk.checked;
+                    fConfirmEl.checked = false;
+                    fActualizarBotones();
+                });
+            });
+            fActualizarBotones();
+        }
+
+        function fRenderEjecucion(st) {
+            fModoEjecucion = true;
+            const total = st.progreso_total || 0;
+            const actual = st.progreso_actual || 0;
+            const pct = total > 0 ? Math.round((actual / total) * 100) : 0;
+            document.getElementById('firmadorProgWrap').classList.add('show');
+            document.getElementById('firmadorProgBar').style.width = pct + '%';
+
+            if (st.procesando) {
+                document.getElementById('firmadorTitulo').textContent =
+                    st.deteniendo
+                        ? `Deteniendo tras la actual… (${actual}/${total})`
+                        : `Firmando en red.es (${actual}/${total})…`;
+            } else if (st.resumen) {
+                const r = st.resumen;
+                document.getElementById('firmadorTitulo').textContent =
+                    r.detenido_por_usuario
+                        ? `Lote detenido: ${r.hechas} de ${r.total} confirmadas`
+                        : `Lote finalizado: ${r.hechas} de ${r.total} confirmadas`;
+            }
+            if (st.error_global) fMostrarError(st.error_global);
+
+            const filas = st.filas || [];
+            const hechas = filas.filter(f => f.estado === 'hecha').length;
+            const fallidas = filas.filter(f => f.estado === 'fallida').length;
+            const inciertas = filas.filter(f => f.estado === 'incierta').length;
+            document.getElementById('firmadorChips').innerHTML = `
+                <span class="f-chip ok">${hechas} confirmadas</span>
+                ${inciertas ? `<span class="f-chip warn">${inciertas} revisar</span>` : ''}
+                ${fallidas ? `<span class="f-chip err">${fallidas} no firmadas</span>` : ''}
+            `;
+
+            document.getElementById('firmadorBody').innerHTML = filas.map(f => {
+                let bCls = 'fb-slate';
+                let rowCls = '';
+                if (f.estado === 'firmando') bCls = 'fb-blue';
+                else if (f.estado === 'hecha') bCls = 'fb-ok';
+                else if (f.estado === 'incierta' || f.estado === 'detenido') { bCls = 'fb-warn'; rowCls = 'f-row-warn'; }
+                else if (f.estado === 'fallida') { bCls = 'fb-err'; rowCls = 'f-row-err'; }
+                return `<tr class="${rowCls}">
+                    <td></td>
+                    <td>
+                        <div class="f-mono" style="font-weight:600;">${fEsc(f.num_acuerdo)}</div>
+                        <div class="f-sub">${fEsc(f.motivo)}</div>
+                    </td>
+                    <td class="f-mono">${fEsc(f.id_redes)}</td>
+                    <td class="f-mono">${fEsc(f.hora || '—')}</td>
+                    <td><span class="f-badge ${bCls}">${fEsc(f.estado_ui)}</span></td>
+                </tr>`;
+            }).join('');
+
+            fBtnDetener.style.display = st.procesando ? 'inline-flex' : 'none';
+            fBtnDetener.disabled = !!st.deteniendo;
+            fBtnCsv.style.display = (!st.procesando && filas.length > 0) ? 'inline-flex' : 'none';
+            fActualizarBotones();
+        }
+
+        fBtnComprobar.addEventListener('click', async () => {
+            fMostrarError('');
+            showLoading('Consultando lista KC_08 en red.es (solo lectura)…');
+            try {
+                const resp = await fetch('/api/firmador/comprobar', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ texto: fTextoEl.value }),
+                });
+                const data = await resp.json();
+                if (!resp.ok || !data.exito) {
+                    fMostrarError(data.mensaje || 'No se pudo comprobar la lista en red.es.');
+                } else {
+                    fRenderComprobacion(data);
+                }
+            } catch (e) {
+                fMostrarError('Error de conexión con la aplicación local: ' + e.message);
+            } finally {
+                hideLoading();
+            }
+        });
+
+        fBtnIniciar.addEventListener('click', async () => {
+            const seleccion = fItems
+                .filter(it => it.puede_marcar && it.marcado)
+                .map(it => ({ num_acuerdo: it.num_acuerdo, id_redes: it.id_redes }));
+            if (!seleccion.length || !fConfirmEl.checked) return;
+
+            fMostrarError('');
+            try {
+                const resp = await fetch('/api/firmador/iniciar', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ confirmado: true, seleccion }),
+                });
+                const data = await resp.json();
+                if (!resp.ok || !data.exito) {
+                    fMostrarError(data.mensaje || 'No se pudo iniciar la firma.');
+                    return;
+                }
+                fFirmando = true;
+                fIniciarPoll();
+            } catch (e) {
+                fMostrarError('Error iniciando la firma: ' + e.message);
+            }
+        });
+
+        fBtnDetener.addEventListener('click', async () => {
+            fBtnDetener.disabled = true;
+            try { await fetch('/api/firmador/detener', { method: 'POST' }); } catch (e) {}
+        });
+
+        function fIniciarPoll() {
+            if (fPoll) clearInterval(fPoll);
+            const consultar = async () => {
+                try {
+                    const resp = await fetch('/api/firmador/estado');
+                    if (!resp.ok) return;
+                    const st = await resp.json();
+                    fFirmando = !!st.procesando;
+                    fRenderEjecucion(st);
+                    if (!st.procesando && fPoll) {
+                        clearInterval(fPoll);
+                        fPoll = null;
+                    }
+                } catch (e) {}
+            };
+            consultar();
+            fPoll = setInterval(consultar, 1200);
+        }
+
+        // Si se recarga la pestaña con un lote de firmas en marcha, engancharse a él
+        (async function recuperarEstadoFirmador() {
+            try {
+                const resp = await fetch('/api/firmador/estado');
+                if (!resp.ok) return;
+                const st = await resp.json();
+                if (st.procesando) {
+                    fFirmando = true;
+                    fIniciarPoll();
+                }
+            } catch (e) {}
+        })();
 
     })();
     </script>
