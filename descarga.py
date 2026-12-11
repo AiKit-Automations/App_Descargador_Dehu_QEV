@@ -4,6 +4,7 @@ Piezas comunes de descarga: las usan la pantalla manual (app.py) y la pasada
 reciben el cliente DEHÚ ya creado.
 """
 
+import datetime
 import json
 import os
 import re
@@ -23,8 +24,25 @@ def es_red_es(item: dict) -> bool:
     return codigo == CODIGO_RED_ES or 'red.es' in nombre
 
 
-def construir_meta(notif: dict) -> dict:
-    """Metadata DEHÚ del envío, tal como viene en el listado."""
+def _texto_limpio(valor) -> str | None:
+    if valor is None:
+        return None
+    texto = str(valor).strip()
+    return texto or None
+
+
+def construir_meta(notif: dict, result: dict | None = None, via: str | None = None) -> dict:
+    """Metadata DEHÚ del envío (listado + cierre/comparecencia de la respuesta).
+
+    Solo incluye datos del sobre DEHÚ (nunca credenciales ni certificados).
+    Cuando `via == 'pendiente'` y `result` tiene `codigo == '200'` (PeticionAcceso
+    en vivo), registra el estado resultante (`LEIDA` para comunicaciones tipo 1,
+    `ACEPTADA` para notificaciones) y el sello UTC de la comparecencia (solo para
+    notificaciones, ya que abrir una comunicación no es comparecencia legal).
+    En `realizada` nunca inventa `fecha_comparecencia`: solo conserva lo que DEHÚ
+    devuelva explícitamente.
+    """
+    res = result or {}
     meta = {
         'identificador': notif.get('identificador', ''),
         'codigoOrigen': notif.get('codigoOrigen', ''),
@@ -35,6 +53,53 @@ def construir_meta(notif: dict) -> dict:
         val = notif.get(opt_key)
         if val:
             meta[opt_key] = val
+
+    es_acceso_en_vivo = via == 'pendiente' and str(res.get('codigo') or '') == '200'
+    es_comunicacion = str(notif.get('tipoEnvio') or '').strip() == '1'
+    ahora_utc = (
+        datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')
+        if es_acceso_en_vivo else None
+    )
+
+    estado = (
+        _texto_limpio(res.get('estado'))
+        or _texto_limpio(notif.get('estado'))
+        or _texto_limpio(notif.get('descripcionEstadoActual'))
+        or _texto_limpio(notif.get('tipoAcceso'))
+    )
+    if not estado and es_acceso_en_vivo:
+        estado = 'LEIDA' if es_comunicacion else 'ACEPTADA'
+    if estado:
+        meta['estado'] = estado.upper()
+
+    fecha_comparecencia = (
+        _texto_limpio(res.get('fecha_comparecencia'))
+        or _texto_limpio(notif.get('fechaComparecencia'))
+        or _texto_limpio(notif.get('fecha_comparecencia'))
+    )
+    if not fecha_comparecencia and es_acceso_en_vivo and not es_comunicacion:
+        fecha_comparecencia = ahora_utc
+    if fecha_comparecencia:
+        meta['fecha_comparecencia'] = fecha_comparecencia
+
+    fecha_ultimo_estado = (
+        _texto_limpio(res.get('fecha_ultimo_estado'))
+        or _texto_limpio(notif.get('fechaUltimoEstado'))
+        or _texto_limpio(notif.get('fecha_ultimo_estado'))
+    )
+    if not fecha_ultimo_estado and es_acceso_en_vivo:
+        fecha_ultimo_estado = fecha_comparecencia or ahora_utc
+    if fecha_ultimo_estado:
+        meta['fecha_ultimo_estado'] = fecha_ultimo_estado
+
+    csv_resguardo = (
+        _texto_limpio(res.get('csv_resguardo'))
+        or _texto_limpio(notif.get('csvResguardo'))
+        or _texto_limpio(notif.get('csv_resguardo'))
+    )
+    if csv_resguardo:
+        meta['csv_resguardo'] = csv_resguardo
+
     return meta
 
 
@@ -95,7 +160,15 @@ def aceptar_con_reintento(client, notif: dict, log):
     return result, concepto
 
 
-def guardar_documento(result: dict, notif: dict, concepto: str, destino: str, log) -> list:
+def guardar_documento(
+    result: dict,
+    notif: dict,
+    concepto: str,
+    destino: str,
+    log,
+    via: str | None = None,
+    meta: dict | None = None,
+) -> list:
     """Escribe en `destino` el documento que devolvió DEHÚ, con su meta.json.
 
     Si el documento es un ZIP contenedor de otros ZIP, se extraen y cada uno
@@ -110,8 +183,8 @@ def guardar_documento(result: dict, notif: dict, concepto: str, destino: str, lo
         f.write(result['documento_bytes'])
     log(f'[OK] [{ident}] Descargado: {doc_name} ({len(result["documento_bytes"]):,} bytes)')
 
-    meta = construir_meta(notif)
-    meta['concepto'] = concepto
+    meta_final = dict(meta) if meta is not None else construir_meta(notif, result=result, via=via)
+    meta_final['concepto'] = concepto
 
     if not doc_name.endswith('.zip'):
         return [doc_path]
@@ -127,7 +200,7 @@ def guardar_documento(result: dict, notif: dict, concepto: str, destino: str, lo
         return [doc_path]
 
     if inner_files is None:
-        anadir_meta_a_zip(doc_path, meta, log)
+        anadir_meta_a_zip(doc_path, meta_final, log)
         return [doc_path]
 
     os.remove(doc_path)
@@ -136,7 +209,7 @@ def guardar_documento(result: dict, notif: dict, concepto: str, destino: str, lo
     for inner_f in inner_files:
         ruta = os.path.join(destino, inner_f)
         if inner_f.endswith('.zip'):
-            anadir_meta_a_zip(ruta, meta, log)
+            anadir_meta_a_zip(ruta, meta_final, log)
         if os.path.isfile(ruta):
             rutas.append(ruta)
     return rutas
