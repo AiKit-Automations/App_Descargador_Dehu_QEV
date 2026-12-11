@@ -23,6 +23,7 @@ from flask import (
 from auth import extraer_datos_certificado
 from descarga import guardar_documento, aceptar_con_reintento
 import auto
+import firmador_kc08
 
 import sys
 
@@ -66,6 +67,20 @@ dehu_estado = {
     'fase': '',     # qué está haciendo la pasada «todo lo de Red.es», en palabras llanas
 }
 dehu_lock = threading.Lock()
+
+# ── Estado global del firmador KC_08 (aislado de DEHÚ y AiKit) ────
+firmador_estado = {
+    'procesando': False,
+    'deteniendo': False,
+    'progreso_actual': 0,
+    'progreso_total': 0,
+    'filas': [],
+    'resumen': None,
+    'error_global': '',
+    'ultima_comprobacion': {},  # (num_acuerdo, id_redes) -> dict (solo marcables)
+}
+firmador_lock = threading.Lock()
+firmador_stop = threading.Event()
 
 # Límite máximo de notificaciones por descarga (restricción de DEHÚ)
 MAX_DOWNLOAD_LIMIT = 998
@@ -224,6 +239,7 @@ def index():
         'index.html',
         nombre=session.get('nombre', ''),
         nif=session.get('nif', ''),
+        cif_empresa=session.get('cif_empresa', ''),
     )
 
 
@@ -629,6 +645,9 @@ def _arrancar_auto(objetivo, *args, pide_acceso=False):
     if pide_acceso and not auto.estado(EXECUTABLE_DIR)['acceso_listo']:
         return jsonify({'exito': False, 'falta_acceso': True,
                         'mensaje': 'Para subir hay que configurar antes el acceso a AiKit.'}), 400
+    with firmador_lock:
+        if firmador_estado['procesando']:
+            return jsonify({'exito': False, 'mensaje': 'Hay un lote de firmas KC_08 en curso. Espera a que termine.'}), 400
     with dehu_lock:
         if dehu_estado['procesando']:
             return jsonify({'exito': False, 'mensaje': 'Ya hay un proceso en ejecución'}), 400
@@ -687,6 +706,194 @@ def auto_ejecutar():
 @app.route('/api/auto/subir', methods=['POST'])
 def auto_subir():
     return _arrancar_auto(ejecutar_subida_guardada, pide_acceso=True)
+
+
+# ══════════════════════════════════════════════════════════════════
+# API FIRMADOR KC_08 (solo red.es y Cl@ve; nunca AiKit)
+# ══════════════════════════════════════════════════════════════════
+
+def _crear_cliente_firmador(cert_context):
+    """Instancia el cliente red.es/Cl@ve con el certificado en memoria de la sesión."""
+    if not cert_context or not cert_context.get('pfx_b64', '').strip():
+        raise firmador_kc08.AuthClaveError(
+            'No hay certificado cargado en memoria. Vuelve a entrar con tu archivo .pfx.'
+        )
+    return firmador_kc08.ClienteRedesKC08(
+        cert_context['pfx_b64'],
+        cert_context.get('pfx_pwd', ''),
+    )
+
+
+@app.route('/api/firmador/comprobar', methods=['POST'])
+def firmador_comprobar():
+    """Solo lectura: cruza la lista de acuerdos pegada con la lista KC_08 real de red.es."""
+    if 'nif' not in session:
+        return jsonify({'exito': False, 'mensaje': 'Sesión no iniciada'}), 401
+    with firmador_lock:
+        if firmador_estado['procesando']:
+            return jsonify({'exito': False, 'mensaje': 'Hay una firma en curso. Espera o detén el lote.'}), 400
+    data = request.get_json(silent=True) or {}
+    texto = str(data.get('texto', '') or '')
+    pedidos = firmador_kc08.parsear_lista_acuerdos(texto)
+    if not pedidos:
+        return jsonify({
+            'exito': False,
+            'mensaje': 'Pega al menos un código de acuerdo válido (por ejemplo KC/0000027011).',
+        }), 400
+
+    cert_ctx = _cert_de_sesion()
+    try:
+        with _crear_cliente_firmador(cert_ctx) as cliente:
+            _, filas_portal = cliente.leer_lista_kc08()
+    except firmador_kc08.FirmadorError as exc:
+        return jsonify({'exito': False, 'mensaje': str(exc)}), 400
+    except Exception as exc:
+        return jsonify({'exito': False, 'mensaje': f'No se pudo consultar red.es: {exc}'}), 500
+
+    resultado = firmador_kc08.clasificar_comprobacion(pedidos, filas_portal)
+    autorizados = {
+        (it['num_acuerdo'], int(it['id_redes'])): it
+        for it in resultado['items']
+        if it.get('puede_marcar') and it.get('id_redes') is not None
+    }
+    with firmador_lock:
+        firmador_estado['ultima_comprobacion'] = autorizados
+    return jsonify({'exito': True, **resultado})
+
+
+@app.route('/api/firmador/iniciar', methods=['POST'])
+def firmador_iniciar():
+    """Arranca la firma secuencial solo para los acuerdos comprobados y confirmados."""
+    if 'nif' not in session:
+        return jsonify({'exito': False, 'mensaje': 'Sesión no iniciada'}), 401
+    data = request.get_json(silent=True) or {}
+    if data.get('confirmado') is not True:
+        return jsonify({'exito': False, 'mensaje': 'Hace falta marcar la confirmación antes de firmar.'}), 400
+    seleccion_raw = data.get('seleccion')
+    if not isinstance(seleccion_raw, list) or not seleccion_raw:
+        return jsonify({'exito': False, 'mensaje': 'No hay ningún acuerdo seleccionado para firmar.'}), 400
+
+    cert_ctx = _cert_de_sesion()
+    if not cert_ctx or not cert_ctx.get('pfx_b64', '').strip():
+        return jsonify({'exito': False, 'mensaje': 'No hay certificado cargado en memoria.'}), 400
+
+    with dehu_lock:
+        if dehu_estado['procesando']:
+            return jsonify({'exito': False, 'mensaje': 'Hay una operación de DEHÚ en marcha. Espera a que termine.'}), 400
+
+    with firmador_lock:
+        if firmador_estado['procesando']:
+            return jsonify({'exito': False, 'mensaje': 'Ya hay un lote de firmas en curso.'}), 400
+        autorizados = firmador_estado.get('ultima_comprobacion') or {}
+        seleccion = []
+        vistos = set()
+        for item in seleccion_raw:
+            if not isinstance(item, dict):
+                return jsonify({'exito': False, 'mensaje': 'Selección con formato no válido.'}), 400
+            acuerdo = str(item.get('num_acuerdo', '')).strip().upper()
+            try:
+                id_redes = int(item.get('id_redes'))
+            except (TypeError, ValueError):
+                return jsonify({'exito': False, 'mensaje': f'ID de red.es no válido para {acuerdo}.'}), 400
+            clave = (acuerdo, id_redes)
+            if clave not in autorizados:
+                return jsonify({
+                    'exito': False,
+                    'mensaje': (
+                        f'{acuerdo} ({id_redes}) no figura como firmable en la última comprobación. '
+                        'Vuelve a pulsar «Comprobar lista en red.es».'
+                    ),
+                }), 400
+            if clave in vistos:
+                continue
+            vistos.add(clave)
+            seleccion.append({'num_acuerdo': acuerdo, 'id_redes': id_redes})
+
+        firmador_stop.clear()
+        firmador_estado.update(
+            procesando=True,
+            deteniendo=False,
+            progreso_actual=0,
+            progreso_total=len(seleccion),
+            filas=[
+                {
+                    'num_acuerdo': s['num_acuerdo'],
+                    'id_redes': s['id_redes'],
+                    'estado': 'pendiente',
+                    'estado_ui': 'En cola',
+                    'motivo': 'Esperando turno',
+                    'hora': '—',
+                }
+                for s in seleccion
+            ],
+            resumen=None,
+            error_global='',
+        )
+
+    firmante = session.get('nombre') or session.get('nif', '')
+    t = threading.Thread(
+        target=firmador_kc08.ejecutar_lote_firmas,
+        kwargs={
+            'pfx_b64': cert_ctx['pfx_b64'],
+            'password': cert_ctx.get('pfx_pwd', ''),
+            'firmante': firmante,
+            'seleccion': seleccion,
+            'outputs_dir': OUTPUTS_DIR,
+            'estado_compartido': firmador_estado,
+            'lock': firmador_lock,
+            'stop_event': firmador_stop,
+            'cliente_factory': lambda: _crear_cliente_firmador(cert_ctx),
+        },
+        daemon=True,
+    )
+    t.start()
+    return jsonify({'exito': True, 'total': len(seleccion)})
+
+
+@app.route('/api/firmador/estado', methods=['GET'])
+def firmador_estado_api():
+    if 'nif' not in session:
+        return jsonify({'exito': False, 'mensaje': 'Sesión no iniciada'}), 401
+    with firmador_lock:
+        return jsonify({
+            'exito': True,
+            'procesando': firmador_estado['procesando'],
+            'deteniendo': firmador_estado['deteniendo'],
+            'progreso_actual': firmador_estado['progreso_actual'],
+            'progreso_total': firmador_estado['progreso_total'],
+            'filas': [dict(f) for f in firmador_estado['filas']],
+            'resumen': dict(firmador_estado['resumen']) if firmador_estado['resumen'] else None,
+            'error_global': firmador_estado['error_global'],
+        })
+
+
+@app.route('/api/firmador/detener', methods=['POST'])
+def firmador_detener():
+    if 'nif' not in session:
+        return jsonify({'exito': False, 'mensaje': 'Sesión no iniciada'}), 401
+    firmador_stop.set()
+    with firmador_lock:
+        if firmador_estado['procesando']:
+            firmador_estado['deteniendo'] = True
+    return jsonify({'exito': True, 'mensaje': 'Se detendrá al terminar el acuerdo actual.'})
+
+
+@app.route('/api/firmador/csv', methods=['GET'])
+def firmador_csv():
+    if 'nif' not in session:
+        return jsonify({'exito': False, 'mensaje': 'Sesión no iniciada'}), 401
+    with firmador_lock:
+        filas = [dict(f) for f in firmador_estado['filas']]
+    if not filas:
+        return jsonify({'exito': False, 'mensaje': 'Todavía no hay ningún resumen de firma.'}), 404
+    csv_bytes = firmador_kc08.generar_csv_resumen(filas)
+    nombre = f"Resumen_Firma_KC08_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    return send_file(
+        io.BytesIO(csv_bytes),
+        mimetype='text/csv; charset=utf-8',
+        as_attachment=True,
+        download_name=nombre,
+    )
 
 
 # ══════════════════════════════════════════════════════════════════
