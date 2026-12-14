@@ -23,6 +23,7 @@ import ctypes
 import io
 import json
 import os
+import platform
 import re
 import shutil
 import sys
@@ -30,11 +31,12 @@ import tempfile
 import threading
 import time
 import unicodedata
+import zipfile
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
-from urllib.parse import parse_qs, urljoin, urlsplit
+from urllib.parse import parse_qs, parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 import requests
 from cryptography.hazmat.primitives import serialization
@@ -100,6 +102,23 @@ _RE_DOC_ID = re.compile(
     r"\b(?:\d{8}[A-Z]|[XYZ]\d{7}[A-Z]|[A-HJNP-SUVW]\d{7}[0-9A-J])\b", re.IGNORECASE
 )
 _RE_CORREO = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_TROZOS_SECRETOS = (
+    "password",
+    "contrasena",
+    "token",
+    "csrf",
+    "saml",
+    "relaystate",
+    "signature",
+    "credential",
+    "secret",
+    "cookie",
+    "jsessionid",
+    "pfx",
+)
+_RE_PAR_SECRETO = re.compile(r"(?P<clave>[\w.-]+)=(?P<valor>[^&\s\"'<>\\]*)")
+_MAX_DIAG_LOG_BYTES = 512 * 1024
+_MAX_CAPTURAS_ZIP = 10
 
 # Flags Windows SetThreadExecutionState
 _ES_CONTINUOUS = 0x80000000
@@ -708,6 +727,143 @@ def _fmt_fecha(dt: datetime | None) -> str:
     return dt.strftime("%d/%m/%Y %H:%M") if dt is not None else "—"
 
 
+# ── Sanitización y trazas de diagnóstico (sin secretos) ───────────────────
+def _es_clave_secreta(nombre: str) -> bool:
+    plano = _normalizar(nombre)
+    return any(t in plano for t in _TROZOS_SECRETOS)
+
+
+def tapar_url(url: str) -> str:
+    """Devuelve *url* con cualquier parámetro sensible sustituido por `***`."""
+    partes = urlsplit(str(url or ""))
+    if not partes.query:
+        return str(url or "")
+    pares = [
+        (k, "***" if _es_clave_secreta(k) else v)
+        for k, v in parse_qsl(partes.query, keep_blank_values=True)
+    ]
+    return urlunsplit(partes._replace(query=urlencode(pares)))
+
+
+def tapar_texto(texto: str) -> str:
+    """Oculta valores de claves sensibles (tokens, SAML, contraseñas) en mensajes de traza."""
+    return _RE_PAR_SECRETO.sub(
+        lambda m: f"{m.group('clave')}=***" if _es_clave_secreta(m.group("clave")) else m.group(0),
+        str(texto or ""),
+    )
+
+
+def sanear_html_para_diagnostico(html_texto: str) -> str:
+    """Limpia un HTML de error antes de guardarlo: tapa todos los campos sensibles."""
+    crudo = (html_texto or "")[:200_000]
+    if not crudo.strip():
+        return ""
+    try:
+        doc = lxml_html.fromstring(crudo)
+    except Exception:
+        return tapar_texto(crudo)[:20_000]
+    for el in doc.xpath("//input|//textarea"):
+        nombre = f"{el.get('name') or ''} {el.get('id') or ''}"
+        tipo = (el.get("type") or "").lower()
+        if tipo == "password" or _es_clave_secreta(nombre) or (el.get("name") or "") == "data":
+            if el.tag.lower() == "input":
+                el.set("value", "***TAPADO***")
+            else:
+                el.text = "***TAPADO***"
+    serializado = lxml_html.tostring(doc, encoding="unicode", method="html")
+    return tapar_texto(serializado)
+
+
+def registrar_traza_diagnostico(outputs_dir: str | Path | None, linea: str) -> None:
+    """Escribe una línea saneada en `outputs/firmador/diagnostico.log` (rotado si crece)."""
+    if not outputs_dir:
+        return
+    carpeta = Path(outputs_dir) / "firmador"
+    carpeta.mkdir(parents=True, exist_ok=True)
+    ruta = carpeta / "diagnostico.log"
+    try:
+        if ruta.exists() and ruta.stat().st_size > _MAX_DIAG_LOG_BYTES:
+            prev = ruta.read_bytes()[-_MAX_DIAG_LOG_BYTES // 2 :]
+            ruta.write_bytes(prev)
+        marca = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        limpia = tapar_texto(linea).replace("\r", " ").replace("\n", " ")[:600]
+        with ruta.open("a", encoding="utf-8") as fh:
+            fh.write(f"[{marca}] {limpia}\n")
+    except OSError:
+        pass
+
+
+def guardar_captura_diagnostico(
+    outputs_dir: str | Path | None, etiqueta: str, url: str, html_texto: str
+) -> str | None:
+    """Guarda una captura HTML saneada en `outputs/firmador/capturas/` para depuración."""
+    if not outputs_dir or not (html_texto or "").strip():
+        return None
+    carpeta = Path(outputs_dir) / "firmador" / "capturas"
+    carpeta.mkdir(parents=True, exist_ok=True)
+    slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", etiqueta)[:40] or "pagina"
+    nombre = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{slug}.html"
+    ruta = carpeta / nombre
+    cabecera = f"<!-- URL: {tapar_url(url)} -->\n"
+    try:
+        ruta.write_text(cabecera + sanear_html_para_diagnostico(html_texto), encoding="utf-8")
+        # Conservar solo las últimas capturas para no llenar el disco
+        existentes = sorted(carpeta.glob("*.html"), key=lambda p: p.stat().st_mtime, reverse=True)
+        for vieja in existentes[_MAX_CAPTURAS_ZIP:]:
+            vieja.unlink(missing_ok=True)
+        return nombre
+    except OSError:
+        return None
+
+
+def generar_zip_diagnostico(
+    outputs_dir: str | Path,
+    *,
+    ultima_comprobacion: dict | None = None,
+    filas_lote: list[dict] | None = None,
+    resumen_lote: dict | None = None,
+    error_global: str = "",
+) -> bytes:
+    """Empaqueta logs saneados, CSVs y capturas de error del firmador en un ZIP sin secretos."""
+    carpeta = Path(outputs_dir) / "firmador"
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        entorno = {
+            "generado_en": datetime.now().isoformat(timespec="seconds"),
+            "sistema": platform.platform(),
+            "python": platform.python_version(),
+            "hosts_permitidos": sorted(HOSTS_PERMITIDOS),
+            "error_global": tapar_texto(error_global),
+            "resumen_ultimo_lote": resumen_lote,
+            "contadores_ultima_comprobacion": (
+                ultima_comprobacion.get("contadores") if ultima_comprobacion else None
+            ),
+            "fuera_de_lista": (
+                ultima_comprobacion.get("fuera_de_lista") if ultima_comprobacion else None
+            ),
+        }
+        zf.writestr("resumen_entorno.json", json.dumps(entorno, ensure_ascii=False, indent=2))
+
+        for nombre in ("diagnostico.log", "firmas.jsonl"):
+            ruta = carpeta / nombre
+            if ruta.is_file():
+                zf.writestr(nombre, ruta.read_bytes())
+
+        if ultima_comprobacion and ultima_comprobacion.get("items"):
+            zf.writestr("ultima_comprobacion.csv", generar_csv_comprobacion(ultima_comprobacion))
+
+        if filas_lote:
+            zf.writestr("ultimo_resultado.csv", generar_csv_resumen(filas_lote))
+
+        cap_dir = carpeta / "capturas"
+        if cap_dir.is_dir():
+            caps = sorted(cap_dir.glob("*.html"), key=lambda p: p.stat().st_mtime, reverse=True)
+            for cap in caps[:_MAX_CAPTURAS_ZIP]:
+                zf.writestr(f"capturas/{cap.name}", cap.read_bytes())
+
+    return buf.getvalue()
+
+
 # ── Cliente HTTP aislado para red.es + Cl@ve ──────────────────────────────
 class ClienteRedesKC08:
     """Sesión mTLS contra red.es y Cl@ve usando el certificado en memoria."""
@@ -719,8 +875,10 @@ class ClienteRedesKC08:
         *,
         session: requests.Session | None = None,
         log_cb: Callable[[str], None] | None = None,
+        outputs_dir: str | Path | None = None,
     ) -> None:
         self._log_cb = log_cb
+        self._outputs_dir = outputs_dir
         self._temp_dir: Path | None = None
         if session is not None:
             self._session = session
@@ -735,11 +893,17 @@ class ClienteRedesKC08:
             self._session.cert = (str(cert_pem), str(key_pem))
 
     def _log(self, msg: str) -> None:
+        registrar_traza_diagnostico(self._outputs_dir, msg)
         if self._log_cb:
             try:
                 self._log_cb(msg)
             except Exception:
                 pass
+
+    def _capturar_error(self, etiqueta: str, url: str, html_texto: str) -> None:
+        nombre = guardar_captura_diagnostico(self._outputs_dir, etiqueta, url, html_texto)
+        if nombre:
+            self._log(f"Captura saneada guardada: {nombre}")
 
     @staticmethod
     def _materializar_pfx(pfx_b64: str, password: str) -> tuple[Path, Path, Path]:
@@ -811,6 +975,7 @@ class ClienteRedesKC08:
 
         for _ in range(MAX_REDIRECCIONES + 1):
             exigir_host_permitido(actual_url)
+            t0 = time.monotonic()
             resp = self._session.request(
                 actual_method,
                 actual_url,
@@ -819,6 +984,8 @@ class ClienteRedesKC08:
                 allow_redirects=False,
                 timeout=TIMEOUT_SEGUNDOS,
             )
+            ms = int((time.monotonic() - t0) * 1000)
+            self._log(f"{actual_method} {tapar_url(actual_url)} -> {resp.status_code} ({ms} ms, {len(resp.content)} B)")
             if resp.status_code not in (301, 302, 303, 307, 308):
                 return resp
             loc = resp.headers.get("Location")
@@ -859,6 +1026,7 @@ class ClienteRedesKC08:
         for _ in range(MAX_SALTOS_CLAVE):
             siguiente, tipo = _clasificar_formulario_clave(resp.text, resp.url)
             if siguiente is None or tipo is None:
+                self._capturar_error("clave_inesperada", resp.url, resp.text)
                 if resp.status_code != 200:
                     raise AuthClaveError(
                         f"Cl@ve contestó HTTP {resp.status_code} ({_texto_visible(resp.text, 200)})"
@@ -966,8 +1134,10 @@ class ClienteRedesKC08:
             try:
                 form_firma = formulario_firma_con_clave(pagina.text, pagina.url)
             except PaginaInesperadaError as exc:
+                self._capturar_error(f"ficha_invalida_{id_redes}", pagina.url, pagina.text)
                 return {"estado": "fallida", "motivo": str(exc)}
             if form_firma is None:
+                self._capturar_error(f"ficha_sin_clave_{id_redes}", pagina.url, pagina.text)
                 return {
                     "estado": "fallida",
                     "motivo": "La ficha no ofrece la firma con Cl@ve esperada (no se ha enviado nada)",
@@ -978,6 +1148,7 @@ class ClienteRedesKC08:
             )
             form_clave = formulario_clave_en_pagina(resp_firma.text, resp_firma.url)
             if form_clave is None:
+                self._capturar_error(f"firma_sin_clave_{id_redes}", resp_firma.url, resp_firma.text)
                 aviso_f = extraer_aviso_portal(resp_firma.text)
                 return {
                     "estado": "incierta",
@@ -990,6 +1161,7 @@ class ClienteRedesKC08:
                 return {"estado": "incierta", "motivo": "La vuelta de Cl@ve llegó en blanco dos veces"}
             aviso_vuelta = extraer_aviso_portal(vuelta.text)
             if aviso_vuelta:
+                self._capturar_error(f"aviso_vuelta_{id_redes}", vuelta.url, vuelta.text)
                 return {"estado": "fallida", "motivo": f"Aviso de red.es tras firmar: {aviso_vuelta}"}
             pagina = vuelta
 
@@ -1115,7 +1287,7 @@ def ejecutar_lote_firmas(
             with (
                 cliente_factory()
                 if cliente_factory is not None
-                else ClienteRedesKC08(pfx_b64, password)
+                else ClienteRedesKC08(pfx_b64, password, outputs_dir=outputs_dir)
             ) as cliente:
                 for idx, item in enumerate(seleccion):
                     if stop_event.is_set():

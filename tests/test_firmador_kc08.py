@@ -575,3 +575,52 @@ def test_rutas_flask_exigen_confirmacion_y_comprobacion_previa(monkeypatch, tmp_
     csv_resp = client.get("/api/firmador/csv")
     assert csv_resp.status_code == 200
     assert "KC/0000027011" in csv_resp.data.decode("utf-8-sig")
+
+    # Exportar diagnóstico ZIP: contiene entorno, firmas y CSVs, sin secretos
+    import io, zipfile
+    diag_resp = client.get("/api/firmador/diagnostico")
+    assert diag_resp.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(diag_resp.data)) as zf:
+        nombres = set(zf.namelist())
+        assert "resumen_entorno.json" in nombres
+        assert "firmas.jsonl" in nombres
+        assert "ultima_comprobacion.csv" in nombres
+        assert "ultimo_resultado.csv" in nombres
+        for n in nombres:
+            contenido = zf.read(n).decode("utf-8", errors="ignore")
+            assert "secreta" not in contenido
+            assert "SECRETO-CSRF" not in contenido
+            assert "auto_config" not in n
+
+
+def test_diagnostico_sanea_html_de_error_y_tapa_secretos(tmp_path):
+    html_con_secretos = """
+    <html><body>
+      <form id="clave_sign_form" action="https://portal.gestion.sedepkd.red.gob.es/x?OWASP-CSRFTOKEN=TOK-999">
+        <input type="hidden" name="OWASP-CSRFTOKEN" value="MI-TOKEN-CSRF">
+        <input type="hidden" name="SAMLResponse" value="MI-SAML-SECRETO">
+        <input type="hidden" name="data" value="PAYLOAD-PRIVADO">
+        <input type="password" name="pwd" value="CLAVE-DE-PRUEBA">
+        <input type="text" name="acuerdo" value="KC/0000027011">
+      </form>
+    </body></html>
+    """
+    nombre = fk.guardar_captura_diagnostico(
+        tmp_path,
+        "ficha_invalida_3770215",
+        "https://portal.gestion.sedepkd.red.gob.es/adacuerdos/action/solicitud/continue?id=3770215&OWASP-CSRFTOKEN=TOK-URL",
+        html_con_secretos,
+    )
+    assert nombre is not None
+    fk.registrar_traza_diagnostico(tmp_path, "POST /x?token=TOK-LOG&password=CLAVE-LOG -> 500")
+
+    import io, zipfile
+    zip_bytes = fk.generar_zip_diagnostico(tmp_path)
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
+        assert f"capturas/{nombre}" in zf.namelist()
+        assert "diagnostico.log" in zf.namelist()
+        todo = "\n".join(zf.read(n).decode("utf-8", errors="ignore") for n in zf.namelist())
+        for secreto in ("MI-TOKEN-CSRF", "MI-SAML-SECRETO", "PAYLOAD-PRIVADO", "CLAVE-DE-PRUEBA", "TOK-999", "TOK-URL", "TOK-LOG", "CLAVE-LOG"):
+            assert secreto not in todo
+        assert "KC/0000027011" in todo
+        assert "***TAPADO***" in todo

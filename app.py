@@ -722,6 +722,7 @@ def _crear_cliente_firmador(cert_context):
     return firmador_kc08.ClienteRedesKC08(
         cert_context['pfx_b64'],
         cert_context.get('pfx_pwd', ''),
+        outputs_dir=OUTPUTS_DIR,
     )
 
 
@@ -747,8 +748,10 @@ def firmador_comprobar():
         with _crear_cliente_firmador(cert_ctx) as cliente:
             _, filas_portal = cliente.leer_lista_kc08()
     except firmador_kc08.FirmadorError as exc:
+        firmador_kc08.registrar_traza_diagnostico(OUTPUTS_DIR, f"ERROR comprobar: {exc}")
         return jsonify({'exito': False, 'mensaje': str(exc)}), 400
     except Exception as exc:
+        firmador_kc08.registrar_traza_diagnostico(OUTPUTS_DIR, f"ERROR comprobar inesperado: {exc}")
         return jsonify({'exito': False, 'mensaje': f'No se pudo consultar red.es: {exc}'}), 500
 
     resultado = firmador_kc08.clasificar_comprobacion(pedidos, filas_portal)
@@ -911,6 +914,32 @@ def firmador_csv():
     return send_file(
         io.BytesIO(csv_bytes),
         mimetype='text/csv; charset=utf-8',
+        as_attachment=True,
+        download_name=nombre,
+    )
+
+
+@app.route('/api/firmador/diagnostico', methods=['GET'])
+def firmador_diagnostico():
+    """Empaqueta trazas saneadas, CSVs y capturas de error en un ZIP sin secretos."""
+    if 'nif' not in session:
+        return jsonify({'exito': False, 'mensaje': 'Sesión no iniciada'}), 401
+    with firmador_lock:
+        comp = firmador_estado.get('ultima_comprobacion_resultado')
+        filas = [dict(f) for f in firmador_estado['filas']]
+        resumen = dict(firmador_estado['resumen']) if firmador_estado['resumen'] else None
+        error_global = firmador_estado.get('error_global', '')
+    zip_bytes = firmador_kc08.generar_zip_diagnostico(
+        OUTPUTS_DIR,
+        ultima_comprobacion=comp,
+        filas_lote=filas,
+        resumen_lote=resumen,
+        error_global=error_global,
+    )
+    nombre = f"Diagnostico_Firmador_KC08_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
+    return send_file(
+        io.BytesIO(zip_bytes),
+        mimetype='application/zip',
         as_attachment=True,
         download_name=nombre,
     )
