@@ -19,7 +19,7 @@ Rama `feat/firmador-kc08` (sobre `main`, que ya incluye las dos versiones revisa
 3. **Firma secuencial, relectura y parada en vivo**:
    - Firma uno a uno con Cl@ve (`#clave_sign_form` → pasarela Cl@ve → «Enviar»), nunca reintenta automáticamente una escritura, y tras cada acuerdo relee el listado `KC_08` para confirmar el estado «Enviado».
    - Botón **«Detener tras la actual»** para parar limpiamente en cualquier momento sin cortar una petición a medias.
-   - Botón **«Descargar CSV»** con el resumen del lote y registro local en `outputs/firmador/firmas.jsonl`.
+   - Botón **«Exportar comprobación CSV»** tras comprobar la lista (antes de firmar) y botón **«Descargar resultado CSV»** al acabar el lote, además del registro local en `outputs/firmador/firmas.jsonl`.
    - Mientras dura un lote, evita la suspensión automática de Windows (`SetThreadExecutionState`), restaurándola al acabar.
 
 ## Qué sale del ordenador y qué NO cambia

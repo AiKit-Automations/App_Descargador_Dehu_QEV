@@ -1048,6 +1048,38 @@ def registrar_evento_firma(outputs_dir: str | Path, evento: dict) -> None:
         fh.write(json.dumps(limpio, ensure_ascii=False) + "\n")
 
 
+def generar_csv_comprobacion(comprobacion: dict) -> bytes:
+    """Genera un CSV UTF-8 con BOM del resultado de la comprobación (sin secretos)."""
+    buf = io.StringIO()
+    writer = csv.writer(buf, delimiter=";")
+    writer.writerow([
+        "Acuerdo",
+        "ID red.es",
+        "Fecha creacion",
+        "Estado en red.es",
+        "Categoria",
+        "Marcable",
+        "Detalle",
+        "Comprobado en",
+    ])
+    hora = str(comprobacion.get("comprobado_en", ""))
+    for it in comprobacion.get("items") or []:
+        id_txt = it.get("id_redes_texto")
+        if not id_txt:
+            id_txt = str(it["id_redes"]) if it.get("id_redes") is not None else ""
+        writer.writerow([
+            it.get("num_acuerdo", ""),
+            id_txt,
+            it.get("fecha_creacion", ""),
+            it.get("estado_portal", ""),
+            it.get("categoria", ""),
+            "Si" if it.get("puede_marcar") else "No",
+            it.get("detalle", ""),
+            hora,
+        ])
+    return ("\ufeff" + buf.getvalue()).encode("utf-8")
+
+
 def generar_csv_resumen(resultados: list[dict]) -> bytes:
     """Genera un CSV UTF-8 con BOM listo para abrir en Excel."""
     buf = io.StringIO()

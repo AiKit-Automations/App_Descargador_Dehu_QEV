@@ -78,6 +78,7 @@ firmador_estado = {
     'resumen': None,
     'error_global': '',
     'ultima_comprobacion': {},  # (num_acuerdo, id_redes) -> dict (solo marcables)
+    'ultima_comprobacion_resultado': None,  # dict completo para exportar CSV de comprobación
 }
 firmador_lock = threading.Lock()
 firmador_stop = threading.Event()
@@ -758,7 +759,26 @@ def firmador_comprobar():
     }
     with firmador_lock:
         firmador_estado['ultima_comprobacion'] = autorizados
+        firmador_estado['ultima_comprobacion_resultado'] = resultado
     return jsonify({'exito': True, **resultado})
+
+
+@app.route('/api/firmador/comprobar-csv', methods=['GET'])
+def firmador_comprobar_csv():
+    if 'nif' not in session:
+        return jsonify({'exito': False, 'mensaje': 'Sesión no iniciada'}), 401
+    with firmador_lock:
+        comp = firmador_estado.get('ultima_comprobacion_resultado')
+    if not comp or not comp.get('items'):
+        return jsonify({'exito': False, 'mensaje': 'Todavía no hay ninguna comprobación para exportar.'}), 404
+    csv_bytes = firmador_kc08.generar_csv_comprobacion(comp)
+    nombre = f"Comprobacion_KC08_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    return send_file(
+        io.BytesIO(csv_bytes),
+        mimetype='text/csv; charset=utf-8',
+        as_attachment=True,
+        download_name=nombre,
+    )
 
 
 @app.route('/api/firmador/iniciar', methods=['POST'])

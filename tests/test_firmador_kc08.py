@@ -492,6 +492,7 @@ def test_rutas_flask_exigen_confirmacion_y_comprobacion_previa(monkeypatch, tmp_
             resumen=None,
             error_global="",
             ultima_comprobacion={},
+            ultima_comprobacion_resultado=None,
         )
 
     sesion_falsa = FakePortalSession([
@@ -512,6 +513,9 @@ def test_rutas_flask_exigen_confirmacion_y_comprobacion_previa(monkeypatch, tmp_
         sess["session_id"] = "sid-test"
     web_app.cert_storage["sid-test"] = {"pfx_b64": "QQ==", "pfx_pwd": "secreta", "cif_empresa": "B65978004"}
 
+    # Sin comprobar antes, exportar comprobación CSV devuelve 404
+    assert client.get("/api/firmador/comprobar-csv").status_code == 404
+
     # Sin comprobar antes, iniciar se rechaza
     r0 = client.post(
         "/api/firmador/iniciar",
@@ -520,12 +524,22 @@ def test_rutas_flask_exigen_confirmacion_y_comprobacion_previa(monkeypatch, tmp_
     assert r0.status_code == 400
 
     # Comprobar solo el acuerdo de nuestra lista
-    rc = client.post("/api/firmador/comprobar", json={"texto": "KC/0000027011"})
+    rc = client.post("/api/firmador/comprobar", json={"texto": "KC/0000027011\nKC/0000047540"})
     assert rc.status_code == 200
     dc = rc.get_json()
     assert dc["exito"] is True
     assert dc["fuera_de_lista"] == 1
     assert dc["items"][0]["categoria"] == "listo"
+
+    # Exportar comprobación CSV antes de firmar (sin secretos y con todos los acuerdos comprobados)
+    r_comp_csv = client.get("/api/firmador/comprobar-csv")
+    assert r_comp_csv.status_code == 200
+    comp_txt = r_comp_csv.data.decode("utf-8-sig")
+    assert "Acuerdo;ID red.es;Fecha creacion;Estado en red.es;Categoria;Marcable;Detalle;Comprobado en" in comp_txt
+    assert "KC/0000027011;3770215;" in comp_txt
+    assert "KC/0000047540" in comp_txt and "no_encontrado" in comp_txt
+    assert "KC/0000099991" not in comp_txt
+    assert "secreta" not in comp_txt
 
     # Sin confirmación explícita -> 400
     r_no_conf = client.post(

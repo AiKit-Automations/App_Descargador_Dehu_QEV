@@ -704,7 +704,8 @@
                         <span>Confirmo firmar y enviar <strong id="firmadorSelCount">0</strong> ampliaciones KC_08 en nombre de QEV</span>
                     </label>
                     <div style="display:flex; gap:8px; align-items:center;">
-                        <a href="/api/firmador/csv" class="btn btn-secundario" id="btnFirmadorCsv" style="display:none; text-decoration:none;">📄 Descargar CSV</a>
+                        <a href="/api/firmador/comprobar-csv" class="btn btn-secundario" id="btnFirmadorCompCsv" style="display:none; text-decoration:none;">📄 Exportar comprobación CSV</a>
+                        <a href="/api/firmador/csv" class="btn btn-secundario" id="btnFirmadorCsv" style="display:none; text-decoration:none;">📄 Descargar resultado CSV</a>
                         <button type="button" class="btn btn-danger-soft" id="btnFirmadorDetener" style="display:none;">⏹ Detener tras la actual</button>
                         <button type="button" class="btn btn-green" id="btnFirmadorIniciar" disabled>✍️ Firmar y enviar</button>
                     </div>
@@ -1457,6 +1458,7 @@
         const fConfirmEl = document.getElementById('firmadorConfirmar');
         const fBtnIniciar = document.getElementById('btnFirmadorIniciar');
         const fBtnDetener = document.getElementById('btnFirmadorDetener');
+        const fBtnCompCsv = document.getElementById('btnFirmadorCompCsv');
         const fBtnCsv = document.getElementById('btnFirmadorCsv');
 
         function fActualizarDetectados() {
@@ -1501,6 +1503,7 @@
                 : '🛡️ No hay borradores pendientes fuera de tu lista en red.es.';
             fueraEl.style.display = 'block';
             document.getElementById('firmadorProgWrap').classList.remove('show');
+            fBtnCompCsv.style.display = fItems.length > 0 ? 'inline-flex' : 'none';
             fBtnCsv.style.display = 'none';
             fConfirmEl.checked = false;
 
@@ -1589,6 +1592,7 @@
 
             fBtnDetener.style.display = st.procesando ? 'inline-flex' : 'none';
             fBtnDetener.disabled = !!st.deteniendo;
+            fBtnCompCsv.style.display = 'none';
             fBtnCsv.style.display = (!st.procesando && filas.length > 0) ? 'inline-flex' : 'none';
             fActualizarBotones();
         }
